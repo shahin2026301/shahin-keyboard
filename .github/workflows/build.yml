@@ -17,3 +17,4 @@ jobs:
         with:
           name: shahin-keyboard
           path: app/build/outputs/apk/debug/*.apk
+      - run: mv app/src/main/res/drawable/IMG-20261224-WA1816.jpg app/src/main/res/drawable/icon.jpg
