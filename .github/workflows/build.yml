@@ -9,7 +9,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - 
+    
       - name: Create app files
         run: |
           python3 << 'PY'
