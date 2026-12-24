@@ -1,23 +1,23 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: mv app/src/main/res/drawable/IMG-20261224-WA1816.jpg app/src/main/res/drawable/icon.jpg
-      - run: sed -i 's/android:label=/android:icon="@drawable\/icon" android:label=/' app/src/main/AndroidManifest.xml
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v3
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug
+          name: shahin-keyboard
           path: app/build/outputs/apk/debug/app-debug.apk
       - uses: softprops/action-gh-release@v2
-        with:        with:
+        with:
           tag_name: v1.0
           files: app/build/outputs/apk/debug/app-debug.apk
