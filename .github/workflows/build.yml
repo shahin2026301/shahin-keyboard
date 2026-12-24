@@ -12,4 +12,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - run: echo 'Cm1rZGlyIC1wIGFwcC9zcmMvbWFpbi9qYXZhL2NvbS9zaGFoaW4va2V5Ym9hcmQgYXBwL3NyYy9tYWluL3Jlcy94bWwKY2F0ID4gc2V0dGluZ3MuZ3JhZGxlIDw8J0VPRicKcGx1Z2luTWFuYWdlbWVudCB7IHJlcG9zaXRvcmllcyB7IGdvb2dsZSgpOyBtYXZlbkNlbnRyYWwoKTsgZ3JhZGxlUGx1Z2luUG9 
+      - run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shahin-keyboard
+          path: app/build/outputs/apk/debug/*.apk
