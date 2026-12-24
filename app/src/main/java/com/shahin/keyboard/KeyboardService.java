@@ -13,3 +13,12 @@ if(mode==1){String[] s="😂 😍 🥰 😎 🤔 😭 🔥 ❤️ 👍 🙏 🎉
 for(int i=0;i<s.length;i+=6){LinearLayout x=row(r);for(int j=i;j<i+6;j++){String z=s[j];x.addView(b(z,v->ty(z)));}}}
 else if(mode==2){String[] n={"أسود","أزرق","بنفسجي","أخضر","أبيض"};
 for(int i=0;i<5;i++){int t=i;row(r).addView(b(n[i],v->{th=t;mode=0;setInputView(build());}));}}
+else{String[] L=ar?new String[]{"ضصثقفغعهخحجد","شسيبلاتنمكط","ئءؤرلاىةوزظ"}:new String[]{"qwertyuiop","asdfghjkl","zxcvbnm"};
+for(String l:L){LinearLayout x=row(r);for(char c:l.toCharArray()){String z=""+c;x.addView(b(z,v->ty(z)));}}}
+LinearLayout x=row(r);
+x.addView(b("🌐",v->{ar=!ar;mode=0;setInputView(build());}));
+x.addView(b("😀",v->{mode=mode==1?0:1;setInputView(build());}));
+x.addView(b("🎨",v->{mode=mode==2?0:2;setInputView(build());}));
+x.addView(b("🌍",v->{CharSequence t=getCurrentInputConnection().getTextBeforeCursor(500,0);Intent i=new Intent(Intent.ACTION_VIEW,Uri.parse("https://translate.google.com/?sl=auto&tl=ar&text="+Uri.encode(t==null?"":t.toString())));i.addFlags(268435456);startActivity(i);}));
+x.addView(b("مسافة",v->ty(" ")));x.addView(b("⌫",v->getCurrentInputConnection().deleteSurroundingText(1,0)));x.addView(b("⏎",v->ty("\n")));
+return r;}}
