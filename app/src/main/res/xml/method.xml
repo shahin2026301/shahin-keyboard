@@ -1,0 +1,3 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+ <subtype android:label="Shahin" android:imeSubtypeLocale="ar" android:imeSubtypeMode="keyboard"/>
+</input-method>
