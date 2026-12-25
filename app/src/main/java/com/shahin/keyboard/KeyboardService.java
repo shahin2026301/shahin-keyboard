@@ -12,11 +12,12 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 
 public class KeyboardService extends InputMethodService {
-    boolean arabic = true, emojiMode = false;
+    boolean arabic = true, emojiMode = false, themeMode = false;
     LinearLayout root;
-    String[] bgs = {"#FCE4EC","#E3F2FD","#EDE7F6","#212121","#E8F5E9","#FFF8E1","#FFEBEE","#E0F7FA"};
-    String[] keys = {"#FFFFFF","#FFFFFF","#FFFFFF","#424242","#FFFFFF","#FFFFFF","#FFFFFF","#FFFFFF"};
-    String[] texts = {"#AD1457","#1565C0","#4527A0","#FFFFFF","#2E7D32","#F57F17","#C62828","#00838F"};
+    String[] names = {"اسود ذهبي","شهر رمضان","ستايل iOS","اسود بسيط","🌸 وردي","💙 أزرق ملكي","💜 بنفسجي","🔥 ناري","🩵 سماوي","❤️ أحمر","💚 زمردي","🦚 تركوازي"};
+    String[] bgs = {"#000000","#1B1200","#D1D5DB","#000000","#FCE4EC","#0D47A1","#311B92","#212121","#E1F5FE","#B71C1C","#E8F5E9","#004D40"};
+    String[] keys = {"#1A1A1A","#3E2723","#FFFFFF","#212121","#FFFFFF","#1565C0","#512DA8","#3E2723","#FFFFFF","#C62828","#FFFFFF","#00695C"};
+    String[] texts = {"#FFD700","#FFD700","#000000","#00E5FF","#AD1457","#FFFFFF","#FFFFFF","#FF9100","#0277BD","#FFFFFF","#2E7D32","#FFFFFF"};
 
     int theme() { return getSharedPreferences("kb", MODE_PRIVATE).getInt("theme", 0); }
     int dp(int v) { return (int)(v * getResources().getDisplayMetrics().density); }
@@ -33,94 +34,102 @@ public class KeyboardService extends InputMethodService {
         root.removeAllViews();
         root.setBackgroundColor(Color.parseColor(bgs[theme()]));
         LinearLayout top = new LinearLayout(this);
-        top.addView(special("🌐 " + (arabic ? "EN" : "عربي"), v -> { arabic = !arabic; emojiMode = false; build(); }));
-        top.addView(special("😀 إيموجي", v -> { emojiMode = !emojiMode; build(); }));
-        top.addView(special("🎨 خلفية", v -> {
-            SharedPreferences sp = getSharedPreferences("kb", MODE_PRIVATE);
-            sp.edit().putInt("theme", (theme() + 1) % bgs.length).apply();
-            build();
-        }));
-   
-        
+        top.addView(special("🌐 " + (arabic ? "EN" : "عربي"), v -> { arabic = !arabic; emojiMode = false; themeMode = false; build(); }));
+        top.addView(special("😀 إيموجي", v -> { emojiMode = !emojiMode; themeMode = false; build(); }));
+        top.addView(special("🎨 الأشكال", v -> { themeMode = !themeMode; emojiMode = false; build(); }));
+       
         root.addView(top);
-                if (emojiMode) {
-            root.addView(emojiPanel());
-        } else if (arabic) {
-            addRow("١٢٣٤٥٦٧٨٩٠");
-            addRow("ضصثقفغعهخحجد");
-            addRow("شسيبلاتنمكط");
-            addRow("ئءؤرلاىةوزظ");
-        } else {
-            addRow("1234567890");
-            addRow("qwertyuiop");
-            addRow("asdfghjkl");
-            addRow("zxcvbnm");
+                if (themeMode) {
+            ScrollView sv = new ScrollView(this);
+            GridLayout g = new GridLayout(this);
+            g.setColumnCount(2);
+            int w = getResources().getDisplayMetrics().widthPixels / 2 - dp(12);
+            for (int i = 0; i < names.length; i++) {
+                int idx = i;
+                Button b = new Button(this);
+                b.setText(names[i] + "\nض ص ث ق ف\nش س ي ب ل");
+                b.setTextSize(15);
+                b.setBackgroundColor(Color.parseColor(bgs[i]));
+                b.setTextColor(Color.parseColor(texts[i]));
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = w; lp.height = dp(95);
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                b.setLayoutParams(lp);
+                b.setOnClickListener(v -> {
+                    getSharedPreferences("kb", MODE_PRIVATE).edit().putInt("theme", idx).apply();
+                    themeMode = false; build();
+                });
+                g.addView(b);
+            }
+            sv.addView(g);
+            root.addView(sv);
+            return;
+        }
+        if (emojiMode) {
+            String[] em = {"😀","😁","😂","🤣","😊","😍","😘","😎","🤩","😜","🤪","😴","🤔","😢","😭","😡","🥰","😇","🙂","🙃","😉","😌","😋","😛","🤤","😷","🤒","🥳","😏","😒","🙄","😬","🤥","😌","😔","😪","🤢","🥴","😵","🤯","🥺","😱","👍","👎","👏","🙏","💪","🔥","❤️","💔","✨","🎉","🌹","🌸","☀️","🌙","⭐","⚡","🍕","🍔","☕","⚽","🚗","✈️","🏠","📱"};
+            ScrollView sv = new ScrollView(this);
+            GridLayout g = new GridLayout(this);
+            g.setColumnCount(8);
+            int w = getResources().getDisplayMetrics().widthPixels / 8 - dp(4);
+            for (String e : em) {
+                Button b = new Button(this);
+                b.setText(e); b.setTextSize(20);
+                b.setBackgroundColor(Color.parseColor(keys[theme()]));
+                GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
+                lp.width = w; lp.height = dp(52);
+                lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+                b.setLayoutParams(lp);
+                b.setOnClickListener(v -> send(e));
+                g.addView(b);
+            }
+            sv.addView(g);
+            root.addView(sv);
+            return;
+        }
+                String[] rows = arabic
+            ? new String[]{"ضصثقفغعهخحجد", "شسيبلاتنمكط", "ئءؤرلاىةوزظ"}
+            : new String[]{"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+        for (String row : rows) {
+            LinearLayout line = new LinearLayout(this);
+            for (int i = 0; i < row.length(); i++) {
+                String ch = String.valueOf(row.charAt(i));
+                line.addView(key(ch));
+            }
+            root.addView(line);
         }
         LinearLayout bottom = new LinearLayout(this);
+        bottom.addView(special("؟", v -> send("؟")));
+        bottom.addView(special("مسافة", v -> send(" ")));
+        bottom.addView(special("،", v -> send("،")));
         bottom.addView(special("⌫", v -> delete()));
-        Button space = special("مسافة", v -> commit(" "));
-        space.setLayoutParams(new LinearLayout.LayoutParams(0, dp(52), 3));
-        bottom.addView(space);
-        bottom.addView(special(".", v -> commit(".")));
-        bottom.addView(special("↵", v -> enter()));
+        bottom.addView(special("⏎", v -> enter()));
         root.addView(bottom);
     }
-
-    void addRow(String s) {
-        LinearLayout row = new LinearLayout(this);
-        for (int i = 0; i < s.length(); i++) {
-            String ch = String.valueOf(s.charAt(i));
-            Button b = key(ch);
-            b.setOnClickListener(v -> commit(ch));
-            row.addView(b);
-        }
-        root.addView(row);
-    }
-
-    Button key(String label) {
+        Button key(String ch) {
         Button b = new Button(this);
-        b.setText(label);
-        b.setTextSize(18);
-        b.setTextColor(Color.parseColor(texts[theme()]));
+        b.setText(ch); b.setTextSize(18);
         b.setBackgroundColor(Color.parseColor(keys[theme()]));
-        b.setPadding(0, 0, 0, 0);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(52), 1);
-        p.setMargins(dp(2), dp(2), dp(2), dp(2));
-        b.setLayoutParams(p);
+        b.setTextColor(Color.parseColor(texts[theme()]));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(54), 1);
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        b.setLayoutParams(lp);
+        b.setOnClickListener(v -> send(ch));
         return b;
     }
 
     Button special(String label, View.OnClickListener click) {
-        Button b = key(label);
-        b.setTextSize(15);
+        Button b = new Button(this);
+        b.setText(label); b.setTextSize(14);
+        b.setBackgroundColor(Color.parseColor(keys[theme()]));
+        b.setTextColor(Color.parseColor(texts[theme()]));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1);
+        lp.setMargins(dp(2), dp(2), dp(2), dp(2));
+        b.setLayoutParams(lp);
         b.setOnClickListener(click);
         return b;
     }
-        View emojiPanel() {
-        String all = "😀 😁 😂 🤣 😊 😍 😘 😎 🤩 🥳 😇 🙂 🙃 😉 😌 😴 🤤 😷 🤒 🤕 🥵 🥶 😱 😭 😢 😡 🤬 🥺 😳 🤯 🥴 🤠 😈 👻 💀 🤖 👽 🎃 😺 😸 😻 🙈 🙉 🙊 "
-            + "❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💌 💋 🌹 🌸 🌺 🌻 🌼 🌷 🍀 🌿 🌱 🌲 🌴 🌵 🍎 🍐 🍊 🍋 🍉 🍇 🍓 🫐 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🍆 🥕 🌽 🍔 🍟 🍕 🌭 🍿 🧀 🍰 🎂 🍩 🍪 🍫 🍬 🍭 ☕ 🍵 🥤 🧋 "
-            + "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🐛 🦋 🐌 🐞 🐜 🕷️ 🦂 🐢 🐍 🦎 🐙 🦑 🦐 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🐈 🐓 🦃 🦚 🦜 🦢 🦩 🕊️ 🐇 🦝 🦨 🦡 🦦 🦥 🐁 🐀 🐿️ 🦔 "
-            + "⚽ 🏀 🏈 ⚾ 🎾 🏐 🎱 🏓 🏸 🥅 🏒 🏏 ⛳ 🏹 🎣 🥊 🥋 🛹 🛼 ⛸️ 🎿 🏂 🏋️ 🤸 🤾 🏇 🧘 🏄 🏊 🚣 🚴 🏆 🥇 🥈 🥉 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎭 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🎷 🎺 🎸 🎻 🎲 ♟️ 🎯 🎳 🎮 🎰 🧩 "
-            + "🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🏍️ 🛵 🚲 🛴 🚏 🛣️ ⛽ 🚨 🚥 🚦 🛑 🚧 ⚓ ⛵ 🚤 🛳️ ⛴️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸 🛎️ 🧳 ⌛ ⏳ ⌚ ⏰ ⏱️ ⏲️ 🕰️ "
-            + "🔥 ✨ ⭐ 🌟 💫 ⚡ ☀️ 🌤️ ⛅ 🌥️ ☁️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 🌪️ 🌫️ 🌊 💧 💦 ☔ ☂️ 🌈 🌍 🌎 🌏 🌕 🌖 🌗 🌘 🌑 🌒 🌓 🌔 🌙 🌚 🌝 🌞 🪐 💥 ☄️ "
-            + "👍 👎 👊 ✊ 🤛 🤜 🤞 ✌️ 🤟 🤘 👌 🤌 🤏 👈 👉 👆 👇 ☝️ ✋ 🤚 🖐️ 🖖 👋 🤙 💪 ✍️ 🙏 🦶 🦵 🦿 🦾 🧠 🦷 🦴 👀 👁️ 👅 👄 💋 🩸 "
-            + "🎉 🎊 🎈 🎁 🎀 🧁 🎄 🎆 🎇 🧨 🎋 🎍 🎎 🎏 🎐 🧧 🏮 🪔 📿 💎 🔮 🧿 👑 🎩 🧢 👒 🎓 ⛑️ 💄 💍 👗 👘 🥻 👙 👚 👛 👜 👝 🛍️ 🎒 👞 👟 🥾 👠 👡 👢 🧣 🧤 🧥 👖 👕 👔";
-        ScrollView sv = new ScrollView(this);
-        sv.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(260)));
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(8);
-        for (String e : all.split(" ")) {
-            Button b = key(e);
-            b.setTextSize(24);
-            b.setLayoutParams(new GridLayout.LayoutParams());
-            b.setOnClickListener(v -> commit(e));
-            grid.addView(b);
-        }
-        sv.addView(grid);
-        return sv;
-    }
 
-    void commit(String s) {
+    void send(String s) {
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) ic.commitText(s, 1);
     }
@@ -132,6 +141,9 @@ public class KeyboardService extends InputMethodService {
 
     void enter() {
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+        if (ic != null) {
+            ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+            ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER));
+        }
     }
 }
