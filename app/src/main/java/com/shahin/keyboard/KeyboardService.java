@@ -4,16 +4,18 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
@@ -23,317 +25,223 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 public class KeyboardService extends InputMethodService {
-
     private LinearLayout root;
-    private boolean arabic = true;
-    private boolean numbers = false;
-    private boolean shift = false;
-    private int mode = 0;
-    private int bgColor = 0xFFF3EAD8;
-    private int keyColor = Color.WHITE;
-    private int textColor = Color.BLACK;
-    private int fontSize = 27;
+    private boolean arabic = true, shift = false, symbols = false, decor = false;
+    private boolean translateMode = false;
+    private int mode = 0; //0 keys 1 emoji 2 langFrom 3 langTo
+    private int fromIdx = 0, toIdx = 1;
+    private final StringBuilder buffer = new StringBuilder();
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private final String[][] AR = {
-        {"ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ج","د"},
-        {"ش","س","ي","ب","ل","ا","ت","ن","م","ك","ط"},
-        {"ئ","ء","ؤ","ر","لا","ى","ة","و","ز","ظ"}
-    };
-    private final String[][] EN = {
-        {"q","w","e","r","t","y","u","i","o","p"},
-        {"a","s","d","f","g","h","j","k","l"},
-        {"z","x","c","v","b","n","m"}
-    };
-    private final String[][] NUM = {
-        {"1","2","3","4","5","6","7","8","9","0"},
-        {"-","/",":",";","(",")","$","&","@","\""},
-        {".",",","?","!","'","#","%","*","+"}
-    };
-    private final String[][] EMOJI = {
-        {"😀","😁","😂","🤣","😊","😍","😘","😎"},
-        {"😢","😭","😡","🥺","😴","🤔","🙄","😱"},
-        {"👍","👎","👏","🙏","💪","✌️","🤝","👋"},
-        {"❤️","💔","🔥","⭐","🎉","💯","✅","❌"},
-        {"🌹","🌸","☀️","🌙","⚽","🚗","🍔","☕"}
-    };
-    private final String[][] GIF = {
-        {"( ͡° ͜ʖ ͡°)","¯\\_(ツ)_/¯"},
-        {"(╯°□°)╯︵ ┻━┻","┬─┬ ノ( ゜-゜ノ)"},
-        {"(づ｡◕‿‿◕｡)づ","(◕‿◕)"},
-        {"ʕ•ᴥ•ʔ","(=^･ω･^=)"},
-        {"(¬‿¬)","(ಥ﹏ಥ)"}
-    };
+    private final String[] langNames = {"العربية","English","Français","Türkçe","Español","Deutsch","Русский","中文","한국어","हिन्दी","اردو","فارسی","Italiano","Português"};
+    private final String[] langCodes = {"ar","en","fr","tr","es","de","ru","zh","ko","hi","ur","fa","it","pt"};
 
-    @Override
-    public View onCreateInputView() {
+    @Override public View onCreateInputView() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(4), dp(4), dp(4), dp(4));
+        root.setBackgroundColor(Color.parseColor("#E8EAF6"));
+        root.setPadding(8,8,8,8);
         build();
         return root;
     }
 
-    private void build() {
-        root.removeAllViews();
-        root.setBackgroundColor(bgColor);
-
-        LinearLayout top = row();
-        top.addView(topBtn("⚙️", v -> { mode = mode == 4 ? 0 : 4; build(); }));
-        top.addView(topBtn("GIF", v -> { mode = mode == 2 ? 0 : 2; build(); }));
-        top.addView(topBtn("😊", v -> { mode = mode == 1 ? 0 : 1; build(); }));
-        top.addView(topBtn("📋", v -> { mode = mode == 3 ? 0 : 3; build(); }));
-        top.addView(topBtn("a→ع", v -> translate()));
-        top.addView(topBtn("🌐", v -> { arabic = !arabic; numbers = false; mode = 0; build(); }));
-        top.addView(topBtn("En", v -> { arabic = false; numbers = false; mode = 0; build(); }));
-        Button arBtn = topBtn("ع", v -> { arabic = true; numbers = false; mode = 0; build(); });
-        if (arabic && !numbers && mode == 0) arBtn.setBackground(bg(0xFFBFE3DD));
-        top.addView(arBtn);
-        root.addView(top);
-
-        if (mode == 1) { buildEmoji(); return; }
-        if (mode == 2) { buildGif(); return; }
-        if (mode == 3) { buildClip(); return; }
-        if (mode == 4) { buildSettings(); return; }
-        buildKeys();
+    private Button btn(String text, String bg) {
+        Button b = new Button(this);
+        b.setText(text); b.setAllCaps(false); b.setTextSize(15);
+        b.setTextColor(Color.parseColor("#1A237E"));
+        b.setBackgroundColor(Color.parseColor(bg));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        p.setMargins(3,3,3,3); b.setLayoutParams(p);
+        return b;
     }
 
-    private void buildKeys() {
-        String[][] keys = numbers ? NUM : (arabic ? AR : EN);
-        for (int i = 0; i < keys.length; i++) {
-            LinearLayout r = row();
-            if (i == 1) r.addView(spacer(0.5f));
-            if (i == 2) {
-                Button s = btn("⇧", 1.5f, v -> { shift = !shift; build(); });
-                if (shift) s.setBackground(bg(0xFFBFE3DD));
-                r.addView(s);
-            }
-            for (String k : keys[i]) {
-                String label = (!arabic && !numbers && shift) ? k.toUpperCase() : k;
-                r.addView(btn(label, 1, v -> {
-                    commit(label);
-                    if (shift) { shift = false; build(); }
-                }));
-            }
-            if (i == 1) r.addView(spacer(0.5f));
-            if (i == 2) r.addView(btn("⌫", 1.5f, v -> delete()));
-            root.addView(r);
+    private void build() {
+        root.removeAllViews();
+        LinearLayout bar = new LinearLayout(this);
+        Button tr = btn(translateMode ? "ترجم الآن" : "🌐 ترجمة", "#C5CAE9");
+        tr.setOnClickListener(v -> { if (!translateMode) { translateMode = true; build(); } else translate(); });
+        Button dc = btn(decor ? "زخرفة ✓" : "✨ زخرفة", "#F8BBD0");
+        dc.setOnClickListener(v -> { decor = !decor; build(); });
+        Button em = btn("😀", "#FFF9C4");
+        em.setOnClickListener(v -> { mode = mode == 1 ? 0 : 1; build(); });
+        Button cp = btn("📋", "#C8E6C9");
+        cp.setOnClickListener(v -> paste());
+        Button lg = btn(arabic ? "EN" : "عربي", "#BBDEFB");
+        lg.setOnClickListener(v -> { arabic = !arabic; symbols = false; build(); });
+        bar.addView(tr); bar.addView(dc); bar.addView(em); bar.addView(cp); bar.addView(lg);
+        root.addView(bar);
+
+        if (translateMode) {
+            LinearLayout t = new LinearLayout(this);
+            Button f = btn(langNames[fromIdx], "#FFFFFF");
+            f.setOnClickListener(v -> { mode = 2; build(); });
+            Button sw = btn("⇄", "#FFE082");
+            sw.setOnClickListener(v -> { int x = fromIdx; fromIdx = toIdx; toIdx = x; build(); });
+            Button to = btn(langNames[toIdx], "#FFFFFF");
+            to.setOnClickListener(v -> { mode = 3; build(); });
+            Button x = btn("✕", "#FFCDD2");
+            x.setOnClickListener(v -> { translateMode = false; buffer.setLength(0); mode = 0; build(); });
+            t.addView(f); t.addView(sw); t.addView(to); t.addView(x);
+            root.addView(t);
+            TextView tv = new TextView(this);
+            tv.setText(buffer.length() == 0 ? "اكتب النص هنا ثم اضغط ترجم الآن" : buffer.toString());
+            tv.setTextSize(17); tv.setPadding(16,10,16,10);
+            tv.setBackgroundColor(Color.WHITE);
+            root.addView(tv);
         }
-        LinearLayout bottom = row();
-        bottom.addView(btn("@؟!", 1.6f, v -> { numbers = true; build(); }));
-        bottom.addView(btn("123", 1.6f, v -> { numbers = !numbers; build(); }));
-        bottom.addView(btn("،", 1, v -> commit("،")));
-        bottom.addView(btn("🎤 مسافة", 4, v -> commit(" ")));
-        bottom.addView(btn(".", 1, v -> commit(".")));
-        bottom.addView(btn("⏎", 1.6f, v -> enter()));
-        root.addView(bottom);
+
+        if (mode == 1) buildEmoji();
+        else if (mode == 2 || mode == 3) buildLanguages();
+        else buildKeys();
+    }
+
+    private void buildLanguages() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < langNames.length; i++) {
+            final int idx = i;
+            Button b = btn(langNames[i], "#FFFFFF");
+            b.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            b.setOnClickListener(v -> { if (mode == 2) fromIdx = idx; else toIdx = idx; mode = 0; build(); });
+            list.addView(b);
+        }
+        sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 700));
     }
 
     private void buildEmoji() {
-        for (String[] r : EMOJI) {
-            LinearLayout row = row();
-            for (String e : r) {
-                Button b = btn(e, 1, v -> commit(e));
-                b.setTextSize(30);
-                row.addView(b);
+        String[][] rows = {
+            {"😀","😂","😍","😎","😢","😡","👍","👎","🙏","🔥"},
+            {"❤️","💔","🎉","🌹","⭐","🌙","☀️","⚽","🚗","🏠"},
+            {"😴","🤔","😱","🥰","😘","🤲","💪","👏","✌️","🤝"}
+        };
+        for (String[] row : rows) {
+            LinearLayout l = new LinearLayout(this);
+            for (String e : row) {
+                Button b = btn(e, "#FFFFFF");
+                b.setOnClickListener(v -> commit(e));
+                l.addView(b);
             }
-            root.addView(row);
+            root.addView(l);
         }
-        root.addView(backRow());
     }
 
-    private void buildGif() {
-        for (String[] r : GIF) {
-            LinearLayout row = row();
-            for (String g : r) {
-                Button b = btn(g, 1, v -> commit(g));
-                b.setTextSize(18);
-                row.addView(b);
+    private void buildKeys() {
+        String[][] rows;
+        if (symbols) rows = new String[][]{
+            {"1","2","3","4","5","6","7","8","9","0"},
+            {"@","#","$","%","&","-","+","(",")","/"},
+            {"*","\"","' ",":",";","!","?",".",","}
+        };
+        else if (arabic) rows = new String[][]{
+            {"ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ج","د"},
+            {"ش","س","ي","ب","ل","ا","ت","ن","م","ك","ط"},
+            {"ئ","ء","ؤ","ر","لا","ى","ة","و","ز","ظ"}
+        };
+        else rows = new String[][]{
+            {"q","w","e","r","t","y","u","i","o","p"},
+            {"a","s","d","f","g","h","j","k","l"},
+            {"z","x","c","v","b","n","m"}
+        };
+
+        for (int r = 0; r < rows.length; r++) {
+            LinearLayout l = new LinearLayout(this);
+            l.setGravity(Gravity.CENTER);
+            if (r == 2 && !symbols) {
+                Button s = btn(shift ? "⬆✓" : "⬆", "#D1C4E9");
+                s.setOnClickListener(v -> { shift = !shift; build(); });
+                l.addView(s);
             }
-            root.addView(row);
-        }
-        root.addView(backRow());
-    }
-
-    private void buildClip() {
-        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        String copied = "";
-        if (cm != null && cm.hasPrimaryClip()) {
-            ClipData clip = cm.getPrimaryClip();
-            if (clip != null && clip.getItemCount() > 0) {
-                CharSequence t = clip.getItemAt(0).coerceToText(this);
-                if (t != null) copied = t.toString();
+            for (String k : rows[r]) {
+                String label = (!arabic && shift && !symbols) ? k.toUpperCase() : k;
+                Button b = btn(label, "#FFFFFF");
+                b.setOnClickListener(v -> commit(label));
+                l.addView(b);
             }
+            if (r == 2) {
+                Button d = btn("⌫", "#FFCDD2");
+                d.setOnClickListener(v -> delete());
+                l.addView(d);
+            }
+            root.addView(l);
         }
-        LinearLayout r1 = row();
-        if (copied.isEmpty()) {
-            Button b = btn("الحافظة فاضية، انسخ أي نص أول", 1, v -> {});
-            b.setTextSize(18);
-            r1.addView(b);
-        } else {
-            String text = copied;
-            String label = text.length() > 40 ? text.substring(0, 40) + "..." : text;
-            Button b = btn("📋 " + label, 1, v -> { commit(text); mode = 0; build(); });
-            b.setTextSize(18);
-            r1.addView(b);
-        }
-        root.addView(r1);
 
-        LinearLayout r2 = row();
-        r2.addView(btn("مسح الحافظة", 1, v -> {
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("", ""));
-            build();
-        }));
-        root.addView(r2);
-        root.addView(backRow());
-    }
-
-    private void buildSettings() {
-        LinearLayout r1 = row();
-        r1.addView(colorBtn("بيج", 0xFFF3EAD8, Color.WHITE, Color.BLACK));
-        r1.addView(colorBtn("أبيض", 0xFFEEEEEE, Color.WHITE, Color.BLACK));
-        r1.addView(colorBtn("أسود", 0xFF1C1C1E, 0xFF3A3A3C, Color.WHITE));
-        r1.addView(colorBtn("وردي", 0xFFFCE4EC, Color.WHITE, Color.BLACK));
-        r1.addView(colorBtn("أزرق", 0xFFE3F2FD, Color.WHITE, Color.BLACK));
-        root.addView(r1);
-
-        LinearLayout r2 = row();
-        r2.addView(btn("الحرف -", 1, v -> { if (fontSize > 18) fontSize--; build(); }));
-        Button cur = btn("الحجم " + fontSize, 1, v -> {});
-        cur.setTextSize(18);
-        r2.addView(cur);
-        r2.addView(btn("الحرف +", 1, v -> { if (fontSize < 34) fontSize++; build(); }));
-        root.addView(r2);
-        root.addView(backRow());
-    }
-
-    private Button colorBtn(String name, int bg, int key, int text) {
-        Button b = btn(name, 1, v -> {
-            bgColor = bg; keyColor = key; textColor = text; build();
+        LinearLayout bottom = new LinearLayout(this);
+        Button sym = btn(symbols ? "ABC" : "?123", "#D1C4E9");
+        sym.setOnClickListener(v -> { symbols = !symbols; build(); });
+        Button comma = btn(arabic ? "،" : ",", "#FFFFFF");
+        comma.setOnClickListener(v -> commit(arabic ? "،" : ","));
+        Button space = btn(arabic ? "مسافة" : "Space", "#FFFFFF");
+        space.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 4f));
+        space.setOnClickListener(v -> commit(" "));
+        Button dot = btn(".", "#FFFFFF");
+        dot.setOnClickListener(v -> commit("."));
+        Button enter = btn("⏎", "#A5D6A7");
+        enter.setOnClickListener(v -> {
+            if (translateMode) translate();
+            else { InputConnection ic = getCurrentInputConnection(); if (ic != null) ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)); }
         });
-        b.setTextSize(18);
-        return b;
+        bottom.addView(sym); bottom.addView(comma); bottom.addView(space); bottom.addView(dot); bottom.addView(enter);
+        root.addView(bottom);
     }
 
-    private LinearLayout backRow() {
-        LinearLayout bottom = row();
-        bottom.addView(btn("عربي", 2, v -> { mode = 0; arabic = true; build(); }));
-        bottom.addView(btn("En", 2, v -> { mode = 0; arabic = false; build(); }));
-        bottom.addView(btn("مسافة", 4, v -> commit(" ")));
-        bottom.addView(btn("⌫", 2, v -> delete()));
-        return bottom;
+    private String decorate(String s) {
+        if (!decor || s.length() != 1) return s;
+        char c = s.charAt(0);
+        if (c >= '\u0627' && c <= '\u064A') return s + "\u0640\u064B";
+        return s;
     }
 
-    private void translate() {
+    private void commit(String s) {
+        s = decorate(s);
+        if (translateMode) { buffer.append(s); build(); return; }
         InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
-        CharSequence before = ic.getTextBeforeCursor(500, 0);
-        if (before == null || before.toString().trim().isEmpty()) {
-            toast("اكتب نص أول بعدين اضغط الترجمة");
-            return;
-        }
-        String text = before.toString();
-        String trimmed = text.trim();
-        boolean isArabic = trimmed.matches(".*[\\u0600-\\u06FF].*");
-        String pair = isArabic ? "ar|en" : "en|ar";
-        toast("جاري الترجمة...");
-        new Thread(() -> {
-            try {
-                String url = "https://api.mymemory.translated.net/get?q="
-                    + URLEncoder.encode(trimmed, "UTF-8") + "&langpair=" + pair;
-                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), "UTF-8"));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                reader.close();
-                String result = new JSONObject(sb.toString())
-                    .getJSONObject("responseData").getString("translatedText");
-                new Handler(Looper.getMainLooper()).post(() -> {
-                    ic.deleteSurroundingText(text.length(), 0);
-                    ic.commitText(result, 1);
-                });
-            } catch (Exception e) {
-                new Handler(Looper.getMainLooper()).post(() ->
-                    toast("فشلت الترجمة، تأكد من النت"));
-            }
-        }).start();
-    }
-
-    private int dp(int v) {
-        return (int) (v * getResources().getDisplayMetrics().density);
-    }
-
-    private GradientDrawable bg(int color) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(12));
-        return d;
-    }
-
-    private View spacer(float weight) {
-        View v = new View(this);
-        v.setLayoutParams(new LinearLayout.LayoutParams(0, dp(66), weight));
-        return v;
-    }
-
-    private LinearLayout row() {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER);
-        return r;
-    }
-
-    private Button topBtn(String text, View.OnClickListener click) {
-        Button b = btn(text, 1, click);
-        b.setTextSize(17);
-        b.setBackground(bg(0x00000000));
-        LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) b.getLayoutParams();
-        p.height = dp(48);
-        b.setLayoutParams(p);
-        return b;
-    }
-
-    private Button btn(String text, float weight, View.OnClickListener click) {
-        Button b = new Button(this);
-        b.setText(text);
-        b.setTextSize(fontSize);
-        b.setTextColor(textColor);
-        b.setAllCaps(false);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setMinHeight(0);
-        b.setMinimumHeight(0);
-        b.setPadding(0, 0, 0, 0);
-        b.setBackground(bg(keyColor));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(66), weight);
-        p.setMargins(dp(2), dp(3), dp(2), dp(3));
-        b.setLayoutParams(p);
-        b.setOnClickListener(click);
-        return b;
-    }
-
-    private void commit(String text) {
-        if (getCurrentInputConnection() != null)
-            getCurrentInputConnection().commitText(text, 1);
+        if (ic != null) ic.commitText(s, 1);
     }
 
     private void delete() {
-        if (getCurrentInputConnection() != null)
-            getCurrentInputConnection().deleteSurroundingText(1, 0);
+        if (translateMode) {
+            if (buffer.length() > 0) buffer.deleteCharAt(buffer.length() - 1);
+            build(); return;
+        }
+        InputConnection ic = getCurrentInputConnection();
+        if (ic != null) ic.deleteSurroundingText(1, 0);
     }
 
-    private void enter() {
-        if (getCurrentInputConnection() != null)
-            getCurrentInputConnection().sendKeyEvent(
-                new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+    private void paste() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null && cm.hasPrimaryClip()) {
+            ClipData.Item item = cm.getPrimaryClip().getItemAt(0);
+            if (item.getText() != null) commit(item.getText().toString());
+        } else Toast.makeText(this, "الحافظة فاضية", Toast.LENGTH_SHORT).show();
     }
 
-    private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    private void translate() {
+        String text = buffer.toString().trim();
+        if (text.isEmpty()) { Toast.makeText(this, "اكتب نص أول", Toast.LENGTH_SHORT).show(); return; }
+        Toast.makeText(this, "جاري الترجمة...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                String q = URLEncoder.encode(text, "UTF-8");
+                String url = "https://api.mymemory.translated.net/get?q=" + q + "&langpair=" + langCodes[fromIdx] + "|" + langCodes[toIdx];
+                HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+                con.setConnectTimeout(10000); con.setReadTimeout(10000);
+                BufferedReader br = new BufferedReader(new InputStreamReader(con.getInputStream(), StandardCharsets.UTF_8));
+                StringBuilder sb = new StringBuilder(); String line;
+                while ((line = br.readLine()) != null) sb.append(line);
+                String result = new JSONObject(sb.toString()).getJSONObject("responseData").getString("translatedText");
+                handler.post(() -> {
+                    InputConnection ic = getCurrentInputConnection();
+                    if (ic != null) ic.commitText(result, 1);
+                    buffer.setLength(0); translateMode = false; build();
+                });
+            } catch (Exception e) {
+                handler.post(() -> Toast.makeText(this, "فشلت الترجمة، تأكد من النت", Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 }
